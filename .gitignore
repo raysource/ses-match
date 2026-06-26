@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+
+# 環境設定
+.env
+*.key
+
+# 出力ディレクトリ
+/output/
+
+# 入力ファイル（元データはgit管理しない）
+/input/*
+!/input/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/

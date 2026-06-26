@@ -1,0 +1,110 @@
+# ============================================================
+# 案件抽出・レビューシステム Agent 設定
+# ============================================================
+
+# システム全体の設定
+system:
+  name: "ses-match-case-extractor"
+  version: "1.0.0"
+  language: "ja"
+  timezone: "Asia/Tokyo"
+  default_model: "claude-sonnet-4-6"
+
+# パイプライン定義
+# 各ステップは順次実行される
+pipeline:
+  steps:
+    - id: extract_text
+      name: "テキスト抽出 (OCR)"
+      agent: "ocr_helper.py"
+      input: "input/"
+      output: "output/text/"
+      description: "PDF・画像・Word・Excelからテキストを抽出（必要に応じてOCR）"
+
+    - id: extract_structured
+      name: "構造化データ抽出"
+      agent: "extractor.py"
+      input: "output/text/"
+      output: "output/json/"
+      description: "Claude APIで案件情報をJSONに抽出"
+      model: "claude-sonnet-4-6"
+      temperature: 0.1
+
+    - id: review
+      name: "抽出結果レビュー"
+      agent: "reviewer.py"
+      input: "output/json/"
+      input_text: "output/text/"
+      output: "output/review/"
+      description: "抽出品質を検証（網羅性・正確性・整合性）"
+      model: "claude-sonnet-4-6"
+      temperature: 0.2
+      optional: true
+
+    - id: advise
+      name: "業種・カテゴリアドバイス"
+      agent: "advisor.py"
+      input: "output/json/"
+      input_text: "output/text/"
+      output: "output/advice/"
+      description: "不明な業種・職種にAI提案"
+      model: "claude-sonnet-4-6"
+      temperature: 0.3
+      optional: true
+
+    - id: export
+      name: "Excel/JSON出力"
+      agent: "exporter.py"
+      input: "output/json/"
+      input_review: "output/review/"
+      input_advice: "output/advice/"
+      output: "output/excel/"
+      description: "統合Excel・JSONを出力"
+      model: "claude-haiku-4-5-20251001"
+      temperature: 0.1
+      optional: false
+
+# 入力ファイル設定
+input:
+  supported_formats:
+    - ".pdf"     # PDF（テキスト+スキャン画像OCR）
+    - ".png"     # 画像
+    - ".jpg"     # 画像
+    - ".jpeg"    # 画像
+    - ".tiff"    # 画像
+    - ".bmp"     # 画像
+    - ".txt"     # テキスト
+    - ".md"      # Markdown
+    - ".docx"    # Word文書（新形式）
+    - ".doc"     # Word文書（旧形式）
+    - ".xlsx"    # Excelワークブック
+    - ".xls"     # Excelワークブック（旧形式）
+
+# 出力設定
+output:
+  json:
+    indent: 2
+    ensure_ascii: false
+  excel:
+    sheets:
+      - name: "案件一覧"
+        description: "全案件の全フィールド"
+      - name: "レビューレポート"
+        description: "品質スコア・警告一覧"
+      - name: "アドバイスサマリー"
+        description: "未確定項目のAI提案"
+
+# エラーハンドリング
+error_handling:
+  max_retries: 2
+  retry_delay_seconds: 5
+  skip_on_error: true
+  error_log: "output/error.log"
+
+# Claude Code 用エイリアスコマンド（.claude/settings.jsonから参照）
+commands:
+  run: "bash scripts/run_pipeline.sh"
+  extract: "python agents/extractor.py"
+  review: "python agents/reviewer.py"
+  advise: "python agents/advisor.py"
+  export: "python agents/exporter.py"

@@ -1,0 +1,420 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RecruitmentCase",
+  "description": "日本の募集案件の構造化データスキーマ",
+  "type": "object",
+  "required": [
+    "caseId",
+    "title",
+    "companyName",
+    "industry",
+    "category",
+    "location",
+    "jobDescription",
+    "confidence"
+  ],
+  "properties": {
+    "caseId": {
+      "type": "string",
+      "description": "案件ID（自動採番: YYYYMMDD-XXX 形式）"
+    },
+    "title": {
+      "type": "string",
+      "description": "案件名/タイトル"
+    },
+    "companyName": {
+      "type": "string",
+      "description": "企業名/発注元"
+    },
+    "industry": {
+      "type": "object",
+      "description": "業種情報",
+      "properties": {
+        "primary": {
+          "type": "string",
+          "description": "主要業種区分",
+          "enum": [
+            "IT・通信",
+            "製造",
+            "金融・保険",
+            "建設・不動産",
+            "医療・福祉",
+            "教育",
+            "人材・派遣",
+            "商社・流通",
+            "サービス",
+            "官公庁・公社",
+            "その他",
+            "不明"
+          ]
+        },
+        "subcategory": {
+          "type": "string",
+          "description": "業種サブカテゴリ（例: ソフトウェア、自動車）"
+        },
+        "confidence": {
+          "type": "number",
+          "description": "業種推定の確信度 (0.0-1.0)",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "source": {
+          "type": "string",
+          "description": "業種情報のソース（document: 明示記載, advisor: AI提案, unknown: 不明）",
+          "enum": ["document", "advisor", "unknown"]
+        }
+      },
+      "required": ["primary", "confidence", "source"]
+    },
+    "category": {
+      "type": "object",
+      "description": "職種カテゴリ",
+      "properties": {
+        "primary": {
+          "type": "string",
+          "description": "主要職種区分",
+          "enum": [
+            "エンジニア",
+            "プロジェクトマネジメント",
+            "デザイナー",
+            "営業・マーケティング",
+            "管理部門",
+            "コンサルタント",
+            "サポート・ヘルプデスク",
+            "その他",
+            "不明"
+          ]
+        },
+        "subcategory": {
+          "type": "string",
+          "description": "職種サブカテゴリ（例: Web系、UI/UX、経理）"
+        },
+        "confidence": {
+          "type": "number",
+          "description": "職種推定の確信度 (0.0-1.0)",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "source": {
+          "type": "string",
+          "description": "職種情報のソース",
+          "enum": ["document", "advisor", "unknown"]
+        }
+      },
+      "required": ["primary", "confidence", "source"]
+    },
+    "location": {
+      "type": "object",
+      "description": "勤務地情報",
+      "properties": {
+        "postalCode": {
+          "type": "string",
+          "description": "郵便番号"
+        },
+        "address": {
+          "type": "string",
+          "description": "住所"
+        },
+        "city": {
+          "type": "string",
+          "description": "市区町村"
+        },
+        "prefecture": {
+          "type": "string",
+          "description": "都道府県"
+        },
+        "remoteAllowed": {
+          "type": "boolean",
+          "description": "リモートワーク可否"
+        },
+        "notes": {
+          "type": "string",
+          "description": "勤務地に関する補足"
+        }
+      }
+    },
+    "salary": {
+      "type": "object",
+      "description": "給与情報",
+      "properties": {
+        "min": {
+          "type": "number",
+          "description": "最低給与額"
+        },
+        "max": {
+          "type": "number",
+          "description": "最高給与額"
+        },
+        "currency": {
+          "type": "string",
+          "description": "通貨単位（デフォルト: JPY）",
+          "default": "JPY"
+        },
+        "period": {
+          "type": "string",
+          "description": "給与期間（月額/時給/年収/日給）",
+          "enum": ["月額", "時給", "年収", "日給", "歩合", "不明"]
+        },
+        "notes": {
+          "type": "string",
+          "description": "給与に関する補足（残業代込み等）"
+        }
+      }
+    },
+    "workingHours": {
+      "type": "object",
+      "description": "勤務時間",
+      "properties": {
+        "startTime": {
+          "type": "string",
+          "description": "開始時刻（HH:MM形式）"
+        },
+        "endTime": {
+          "type": "string",
+          "description": "終了時刻（HH:MM形式）"
+        },
+        "flexTime": {
+          "type": "boolean",
+          "description": "フレックスタイム制か"
+        },
+        "overtimeAvg": {
+          "type": "string",
+          "description": "月平均残業時間"
+        },
+        "notes": {
+          "type": "string",
+          "description": "勤務時間に関する補足"
+        }
+      }
+    },
+    "contractPeriod": {
+      "type": "object",
+      "description": "契約期間",
+      "properties": {
+        "startDate": {
+          "type": "string",
+          "description": "契約開始日（YYYY-MM-DD形式）"
+        },
+        "endDate": {
+          "type": "string",
+          "description": "契約終了日（YYYY-MM-DD形式）"
+        },
+        "durationMonths": {
+          "type": "integer",
+          "description": "契約期間（月数）"
+        },
+        "isRenewable": {
+          "type": "boolean",
+          "description": "更新可能性"
+        },
+        "notes": {
+          "type": "string",
+          "description": "契約期間の補足"
+        }
+      }
+    },
+    "requiredSkills": {
+      "type": "array",
+      "description": "必須スキル一覧",
+      "items": {
+        "type": "object",
+        "properties": {
+          "skill": {
+            "type": "string",
+            "description": "スキル名"
+          },
+          "level": {
+            "type": "string",
+            "description": "要求レベル",
+            "enum": ["初級", "中級", "上級", "エキスパート", "未記載"]
+          },
+          "yearsOfExperience": {
+            "type": "integer",
+            "description": "必要経験年数"
+          }
+        },
+        "required": ["skill"]
+      }
+    },
+    "preferredSkills": {
+      "type": "array",
+      "description": "歓迎スキル一覧",
+      "items": {
+        "type": "object",
+        "properties": {
+          "skill": {
+            "type": "string",
+            "description": "スキル名"
+          },
+          "notes": {
+            "type": "string",
+            "description": "補足"
+          }
+        },
+        "required": ["skill"]
+      }
+    },
+    "headcount": {
+      "type": "object",
+      "description": "募集人数",
+      "properties": {
+        "min": {
+          "type": "integer",
+          "description": "最少募集人数"
+        },
+        "max": {
+          "type": "integer",
+          "description": "最大募集人数"
+        },
+        "notes": {
+          "type": "string",
+          "description": "補足"
+        }
+      }
+    },
+    "jobDescription": {
+      "type": "string",
+      "description": "業務内容の詳細説明"
+    },
+    "qualifications": {
+      "type": "object",
+      "description": "応募資格",
+      "properties": {
+        "required": {
+          "type": "array",
+          "description": "必須条件",
+          "items": { "type": "string" }
+        },
+        "preferred": {
+          "type": "array",
+          "description": "歓迎条件",
+          "items": { "type": "string" }
+        },
+        "languageRequirements": {
+          "type": "array",
+          "description": "言語要件",
+          "items": {
+            "type": "object",
+            "properties": {
+              "language": { "type": "string" },
+              "level": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "benefits": {
+      "type": "object",
+      "description": "待遇・福利厚生",
+      "properties": {
+        "insurance": {
+          "type": "array",
+          "description": "社会保険",
+          "items": { "type": "string" }
+        },
+        "allowances": {
+          "type": "array",
+          "description": "手当",
+          "items": { "type": "string" }
+        },
+        "holidays": {
+          "type": "string",
+          "description": "休日休暇"
+        },
+        "other": {
+          "type": "array",
+          "description": "その他待遇",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "selectionProcess": {
+      "type": "array",
+      "description": "選考プロセス",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "integer",
+            "description": "選考ステップ番号"
+          },
+          "description": {
+            "type": "string",
+            "description": "選考内容"
+          }
+        },
+        "required": ["step", "description"]
+      }
+    },
+    "startDate": {
+      "type": "string",
+      "description": "開始時期（YYYY-MM-DD または フリーテキスト）"
+    },
+    "remoteWork": {
+      "type": "object",
+      "description": "リモートワーク可否",
+      "properties": {
+        "allowed": {
+          "type": "boolean",
+          "description": "リモート可否"
+        },
+        "frequency": {
+          "type": "string",
+          "description": "頻度（週N日、フルリモート等）"
+        },
+        "policy": {
+          "type": "string",
+          "description": "リモートポリシーの詳細"
+        }
+      }
+    },
+    "notes": {
+      "type": "string",
+      "description": "備考・その他特記事項"
+    },
+    "confidence": {
+      "type": "number",
+      "description": "抽出全体の信頼度 (0.0-1.0)",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "rawTextSnippets": {
+      "type": "object",
+      "description": "各フィールド抽出の根拠となった原文抜粋",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "processingMetadata": {
+      "type": "object",
+      "description": "処理メタデータ",
+      "properties": {
+        "extractedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "抽出日時"
+        },
+        "modelUsed": {
+          "type": "string",
+          "description": "使用モデル"
+        },
+        "originalFileType": {
+          "type": "string",
+          "description": "元ファイルの種類"
+        },
+        "originalFileName": {
+          "type": "string",
+          "description": "元ファイル名"
+        },
+        "ocrRequired": {
+          "type": "boolean",
+          "description": "OCR処理の有無"
+        },
+        "processingTimeMs": {
+          "type": "number",
+          "description": "処理時間（ミリ秒）"
+        }
+      }
+    }
+  }
+}

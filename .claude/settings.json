@@ -1,0 +1,181 @@
+{
+  "name": "ses-match-recruitment",
+  "description": "案件情報抽出・レビュー・エクスポートシステム",
+  "settings": {
+    "model": "claude-sonnet-4-6",
+    "theme": "dark",
+    "timezone": "Asia/Tokyo",
+    "locale": "ja-JP"
+  },
+
+  "permissions": {
+    "allow": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "Agent",
+      "Workflow",
+      "WebSearch",
+      "WebFetch"
+    ],
+    
+  "env": {
+    "ANTHROPIC_AUTH_TOKEN": "sk-aa39ee878cd34c6cab463906e0784e92",
+    "ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic",
+    "ANTHROPIC_MODEL": "deepseek-chat",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "deepseek-reasoner",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-chat",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-chat",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "deepseek-chat",
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "32000"
+  },
+  "permissions": {
+    "allow": [],
+    "deny": []
+  },
+  "model": "sonnet",
+  "alwaysThinkingEnabled": true,
+  "theme": "auto"
+
+
+  },
+
+  "visual": {
+    "theme": "dark",
+    "indent": "  ",
+    "wrap": true
+  },
+
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@anthropic/server-filesystem",
+        "/Users/howard/Desktop/pm/ses-match/input",
+        "/Users/howard/Desktop/pm/ses-match/output",
+        "/Users/howard/Desktop/pm/ses-match/schemas",
+        "/Users/howard/Desktop/pm/ses-match/prompts"
+      ],
+      "description": "案件ファイル・スキーマ・プロンプトへのファイルアクセス"
+    },
+    "pipeline-mcp": {
+      "command": "python3",
+      "args": [
+        "/Users/howard/Desktop/pm/ses-match/.claude/mcp/pipeline_server.py"
+      ],
+      "description": "案件抽出パイプラインの実行・管理（抽出/レビュー/アドバイス/エクスポート）"
+    }
+  },
+
+  "commands": {
+    "extract": {
+      "description": "案件を抽出（単一ファイルまたはディレクトリ）",
+      "usage": "/extract [file_path|input_dir]",
+      "examples": [
+        "/extract input/sample.pdf",
+        "/extract input/"
+      ]
+    },
+    "review": {
+      "description": "抽出結果をレビュー",
+      "usage": "/review [case_id|all]",
+      "examples": [
+        "/review 20240620-001",
+        "/review all"
+      ]
+    },
+    "advise": {
+      "description": "業種・カテゴリをAI提案",
+      "usage": "/advise [case_id|all]",
+      "examples": [
+        "/advise 20240620-001",
+        "/advise all --force"
+      ]
+    },
+    "export": {
+      "description": "統合Excel/JSONを出力",
+      "usage": "/export [--format xlsx|json|both]",
+      "examples": [
+        "/export",
+        "/export --format xlsx"
+      ]
+    },
+    "pipeline": {
+      "description": "全自動パイプラインを実行（抽出→レビュー→アドバイス→エクスポート）",
+      "usage": "/pipeline [input_dir] [--skip-review] [--skip-advice]",
+      "examples": [
+        "/pipeline input/",
+        "/pipeline input/ --skip-review"
+      ]
+    },
+    "status": {
+      "description": "パイプラインの状態を確認（処理済みファイル数・エラー件数など）",
+      "usage": "/status",
+      "examples": [
+        "/status"
+      ]
+    },
+    "batch": {
+      "description": "複数案件をワークフローで高精度処理",
+      "usage": "/batch [input_dir] [--thorough|--quick]",
+      "examples": [
+        "/batch input/ --quick",
+        "/batch input/new/ --thorough"
+      ]
+    },
+    "schema": {
+      "description": "抽出スキーマを表示・検証",
+      "usage": "/schema [--validate]",
+      "examples": [
+        "/schema",
+        "/schema --validate output/json/"
+      ]
+    }
+  },
+
+  "project": {
+    "name": "ses-match",
+    "description": "案件情報抽出・レビュー・エクスポートシステム",
+    "version": "2.0.0",
+    "language": "ja",
+    "defaultOutput": "json",
+    "inputDir": "input/",
+    "outputDir": "output/",
+    "supportedFormats": [
+      ".pdf", ".png", ".jpg", ".jpeg", ".tiff", ".bmp",
+      ".docx", ".doc", ".xlsx", ".xls",
+      ".txt", ".md"
+    ]
+  },
+
+  "agentDefaults": {
+    "extract": {
+      "model": "claude-sonnet-4-6",
+      "temperature": 0.1,
+      "maxTokens": 8192
+    },
+    "review": {
+      "model": "claude-sonnet-4-6",
+      "temperature": 0.2,
+      "maxTokens": 4096
+    },
+    "advise": {
+      "model": "claude-sonnet-4-6",
+      "temperature": 0.3,
+      "maxTokens": 4096
+    },
+    "export": {
+      "model": "claude-haiku-4-5-20251001",
+      "temperature": 0.1,
+      "maxTokens": 4096
+    }
+  },
+
+  "notifications": {
+    "pipelineComplete": true,
+    "extractionErrors": true,
+    "reviewWarnings": true
+  }
+}
