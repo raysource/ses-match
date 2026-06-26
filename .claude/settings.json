@@ -1,11 +1,23 @@
 {
   "name": "ses-match-recruitment",
   "description": "案件情報抽出・レビュー・エクスポートシステム",
+
   "settings": {
-    "model": "claude-sonnet-4-6",
+    "model": "deepseek-chat",
     "theme": "dark",
     "timezone": "Asia/Tokyo",
     "locale": "ja-JP"
+  },
+
+  "env": {
+    "ANTHROPIC_AUTH_TOKEN": "sk-aa39ee878cd34c6cab463906e0784e92",
+    "ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic",
+    "ANTHROPIC_MODEL": "deepseek-chat",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "deepseek-reasoner",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-chat",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-chat",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "deepseek-chat",
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "32000"
   },
 
   "permissions": {
@@ -19,26 +31,7 @@
       "WebSearch",
       "WebFetch"
     ],
-    
-  "env": {
-    "ANTHROPIC_AUTH_TOKEN": "sk-aa39ee878cd34c6cab463906e0784e92",
-    "ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic",
-    "ANTHROPIC_MODEL": "deepseek-chat",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "deepseek-reasoner",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-chat",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-chat",
-    "CLAUDE_CODE_SUBAGENT_MODEL": "deepseek-chat",
-    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "32000"
-  },
-  "permissions": {
-    "allow": [],
     "deny": []
-  },
-  "model": "sonnet",
-  "alwaysThinkingEnabled": true,
-  "theme": "auto"
-
-
   },
 
   "visual": {
@@ -65,7 +58,7 @@
       "args": [
         "/Users/howard/Desktop/pm/ses-match/.claude/mcp/pipeline_server.py"
       ],
-      "description": "案件抽出パイプラインの実行・管理（抽出/レビュー/アドバイス/エクスポート）"
+      "description": "案件抽出パイプラインの実行・管理（抽出/レビュー/アドバイス/エクスポート/分析）"
     }
   },
 
@@ -73,72 +66,49 @@
     "extract": {
       "description": "案件を抽出（単一ファイルまたはディレクトリ）",
       "usage": "/extract [file_path|input_dir]",
-      "examples": [
-        "/extract input/sample.pdf",
-        "/extract input/"
-      ]
+      "examples": ["/extract input/sample.pdf", "/extract input/"]
     },
     "review": {
       "description": "抽出結果をレビュー",
       "usage": "/review [case_id|all]",
-      "examples": [
-        "/review 20240620-001",
-        "/review all"
-      ]
+      "examples": ["/review 20240620-001", "/review all"]
     },
     "advise": {
       "description": "業種・カテゴリをAI提案",
       "usage": "/advise [case_id|all]",
-      "examples": [
-        "/advise 20240620-001",
-        "/advise all --force"
-      ]
+      "examples": ["/advise 20240620-001", "/advise all --force"]
     },
     "export": {
       "description": "統合Excel/JSONを出力",
       "usage": "/export [--format xlsx|json|both]",
-      "examples": [
-        "/export",
-        "/export --format xlsx"
-      ]
+      "examples": ["/export", "/export --format xlsx"]
     },
     "pipeline": {
-      "description": "全自動パイプラインを実行（抽出→レビュー→アドバイス→エクスポート）",
+      "description": "全自動パイプラインを実行（抽出→レビュー→アドバイス→エクスポート→分析）",
       "usage": "/pipeline [input_dir] [--skip-review] [--skip-advice]",
-      "examples": [
-        "/pipeline input/",
-        "/pipeline input/ --skip-review"
-      ]
+      "examples": ["/pipeline input/", "/pipeline input/ --skip-review"]
     },
     "status": {
-      "description": "パイプラインの状態を確認（処理済みファイル数・エラー件数など）",
+      "description": "パイプラインの状態を確認",
       "usage": "/status",
-      "examples": [
-        "/status"
-      ]
+      "examples": ["/status"]
     },
     "batch": {
       "description": "複数案件をワークフローで高精度処理",
       "usage": "/batch [input_dir] [--thorough|--quick]",
-      "examples": [
-        "/batch input/ --quick",
-        "/batch input/new/ --thorough"
-      ]
+      "examples": ["/batch input/ --quick", "/batch input/new/ --thorough"]
     },
     "schema": {
       "description": "抽出スキーマを表示・検証",
       "usage": "/schema [--validate]",
-      "examples": [
-        "/schema",
-        "/schema --validate output/json/"
-      ]
+      "examples": ["/schema", "/schema --validate output/json/"]
     }
   },
 
   "project": {
     "name": "ses-match",
     "description": "案件情報抽出・レビュー・エクスポートシステム",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "language": "ja",
     "defaultOutput": "json",
     "inputDir": "input/",
@@ -146,28 +116,36 @@
     "supportedFormats": [
       ".pdf", ".png", ".jpg", ".jpeg", ".tiff", ".bmp",
       ".docx", ".doc", ".xlsx", ".xls",
-      ".txt", ".md"
+      ".txt", ".md",
+      ".html", ".htm", ".csv",
+      ".eml", ".msg",
+      ".pptx", ".rtf"
     ]
   },
 
   "agentDefaults": {
     "extract": {
-      "model": "claude-sonnet-4-6",
+      "model": "deepseek-chat",
       "temperature": 0.1,
       "maxTokens": 8192
     },
     "review": {
-      "model": "claude-sonnet-4-6",
+      "model": "deepseek-chat",
       "temperature": 0.2,
       "maxTokens": 4096
     },
     "advise": {
-      "model": "claude-sonnet-4-6",
+      "model": "deepseek-chat",
       "temperature": 0.3,
       "maxTokens": 4096
     },
     "export": {
-      "model": "claude-haiku-4-5-20251001",
+      "model": "deepseek-chat",
+      "temperature": 0.1,
+      "maxTokens": 4096
+    },
+    "analysis": {
+      "model": "deepseek-chat",
       "temperature": 0.1,
       "maxTokens": 4096
     }

@@ -25,6 +25,12 @@ except ImportError:
     HAS_PANDAS = False
 
 try:
+    from agents.analyst import compute_statistics
+    HAS_ANALYST = True
+except ImportError:
+    HAS_ANALYST = False
+
+try:
     from openpyxl import Workbook  # type: ignore[import-untyped]
     from openpyxl.styles import Font, PatternFill, Alignment, Border, Side  # type: ignore[import-untyped]
     from openpyxl.utils import get_column_letter  # type: ignore[import-untyped]
@@ -239,21 +245,74 @@ def build_advice_rows(advice_data: list[dict]) -> list[dict]:
     return rows
 
 
+def build_analysis_rows(stats: dict) -> list[dict]:
+    """業種・職種分布・信頼度統計の行データ"""
+    rows: list[dict] = []
+    total = stats.get('totalCases', 0)
+    if total == 0:
+        return rows
+
+    # 業種分布
+    for ind, cnt in stats.get('industryDistribution', {}).items():
+        pct = round(cnt / max(total, 1) * 100, 1)
+        rows.append({'分析カテゴリ': '業種分布', '名称': ind, '件数': cnt, '割合': f"{pct}%"})
+    # 職種分布
+    for cat, cnt in stats.get('categoryDistribution', {}).items():
+        pct = round(cnt / max(total, 1) * 100, 1)
+        rows.append({'分析カテゴリ': '職種分布', '名称': cat, '件数': cnt, '割合': f"{pct}%"})
+    # スキルTOP10
+    for skill, cnt in list(stats.get('topSkills', {}).items())[:10]:
+        rows.append({'分析カテゴリ': 'スキル頻度', '名称': skill, '件数': cnt, '割合': ''})
+    return rows
+
+
+def build_format_rows(stats: dict) -> list[dict]:
+    """ファイル形式内訳・信頼度・リモート比率の行データ"""
+    rows: list[dict] = []
+    total = stats.get('totalCases', 0)
+    if total == 0:
+        return rows
+
+    # ファイル形式
+    for fmt, cnt in stats.get('formatBreakdown', {}).items():
+        pct = round(cnt / max(total, 1) * 100, 1)
+        rows.append({'指標': 'ファイル形式', '内訳': fmt, '値': str(cnt), '備考': f"{pct}%"})
+
+    # 信頼度
+    cs = stats.get('confidenceStats', {})
+    rows.append({'指標': '平均信頼度', '内訳': '', '値': str(cs.get('avg', 0)), '備考': ''})
+    rows.append({'指標': '信頼度範囲', '内訳': '', '値': f"{cs.get('min', 0)}〜{cs.get('max', 0)}", '備考': ''})
+
+    # リモート
+    rr = stats.get('remoteRatio', {})
+    rows.append({'指標': 'リモート比率', '内訳': '可', '値': str(rr.get('remoteAllowed', 0)),
+                 '備考': f"{rr.get('remotePercentage', 0)}%"})
+    rows.append({'指標': 'リモート比率', '内訳': '不可', '値': str(total - rr.get('remoteAllowed', 0)),
+                 '備考': f"{round((total - rr.get('remoteAllowed', 0)) / max(total, 1) * 100, 1)}%"})
+
+    # レビュー分布
+    for verdict, cnt in stats.get('reviewDistribution', {}).items():
+        pct = round(cnt / max(total, 1) * 100, 1)
+        rows.append({'指標': 'レビュー評価', '内訳': verdict, '値': str(cnt), '備考': f"{pct}%"})
+
+    # 抽出推移
+    for month, cnt in stats.get('extractionTimeline', {}).items():
+        rows.append({'指標': '抽出推移', '内訳': month, '値': str(cnt), '備考': ''})
+
+    return rows
+
+
 def export_to_excel(case_rows: list[dict], review_rows: list[dict],
-                    advice_rows: list[dict], output_path: str):
-    """3シートのExcelファイルを生成"""
+                    advice_rows: list[dict], output_path: str,
+                    stats: dict | None = None):
+    """5シートのExcelファイルを生成"""
     if not HAS_OPENPYXL:
         print("[ERROR] openpyxlが必要です: pip install openpyxl", file=sys.stderr)
         return
 
     wb = Workbook()
 
-    # ===== シート1: 案件一覧 =====
-    ws1 = wb.active
-    ws1.title = "案件一覧"
-
-    # ヘッダースタイル
-    header_font = Font(name='Yu Gothic UI', bold=True, size=11)
+    # スタイル定義
     header_fill = PatternFill(start_color='4472C4', end_color='4472C4', fill_type='solid')
     header_font_white = Font(name='Yu Gothic UI', bold=True, size=11, color='FFFFFF')
     body_font = Font(name='Yu Gothic UI', size=10)
@@ -264,23 +323,35 @@ def export_to_excel(case_rows: list[dict], review_rows: list[dict],
         bottom=Side(style='thin', color='D9D9D9')
     )
 
-    if case_rows:
-        headers = list(case_rows[0].keys())
-        for col, header in enumerate(headers, 1):
-            cell = ws1.cell(row=1, column=col, value=header)
+    def write_header(ws, headers: list[str]):
+        for col, h in enumerate(headers, 1):
+            cell = ws.cell(row=1, column=col, value=h)
             cell.font = header_font_white
             cell.fill = header_fill
             cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
             cell.border = thin_border
 
+    def write_rows(ws, headers: list[str], data: list[dict]):
+        for row_idx, row_data in enumerate(data, 2):
+            for col_idx, h in enumerate(headers, 1):
+                cell = ws.cell(row=row_idx, column=col_idx, value=row_data.get(h, ''))
+                cell.font = body_font
+                cell.border = thin_border
+                cell.alignment = Alignment(vertical='top', wrap_text=True)
+
+    # ===== シート1: 案件一覧 =====
+    ws1 = wb.active
+    ws1.title = "案件一覧"
+
+    if case_rows:
+        headers = list(case_rows[0].keys())
+        write_header(ws1, headers)
         for row_idx, row_data in enumerate(case_rows, 2):
             for col_idx, header in enumerate(headers, 1):
                 cell = ws1.cell(row=row_idx, column=col_idx, value=row_data.get(header, ''))
                 cell.font = body_font
                 cell.border = thin_border
                 cell.alignment = Alignment(vertical='top', wrap_text=True)
-
-                # レビュー評価の色付け
                 if header == 'レビュー評価':
                     if row_data[header] == 'PASS':
                         cell.fill = PatternFill(start_color='E2EFDA', end_color='E2EFDA', fill_type='solid')
@@ -289,7 +360,6 @@ def export_to_excel(case_rows: list[dict], review_rows: list[dict],
                     elif row_data[header] == 'WARN':
                         cell.fill = PatternFill(start_color='FFF3CD', end_color='FFF3CD', fill_type='solid')
 
-        # 列幅自動調整
         col_widths = {
             '案件ID': 16, 'ファイル名(元)': 35, 'ファイル種別': 12, '抽出日': 12,
             '案件名': 35, '企業名': 25, '業種': 15, '職種カテゴリ': 15,
@@ -299,7 +369,6 @@ def export_to_excel(case_rows: list[dict], review_rows: list[dict],
         }
         for col_idx, header in enumerate(headers, 1):
             ws1.column_dimensions[get_column_letter(col_idx)].width = col_widths.get(header, 15)
-
         ws1.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{len(case_rows)+1}"
         ws1.freeze_panes = 'A2'
 
@@ -307,20 +376,13 @@ def export_to_excel(case_rows: list[dict], review_rows: list[dict],
     ws2 = wb.create_sheet("レビューレポート")
     if review_rows:
         headers2 = list(review_rows[0].keys())
-        for col, header in enumerate(headers2, 1):
-            cell = ws2.cell(row=1, column=col, value=header)
-            cell.font = header_font_white
-            cell.fill = header_fill
-            cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
-            cell.border = thin_border
-
+        write_header(ws2, headers2)
         for row_idx, row_data in enumerate(review_rows, 2):
             for col_idx, header in enumerate(headers2, 1):
                 cell = ws2.cell(row=row_idx, column=col_idx, value=row_data.get(header, ''))
                 cell.font = body_font
                 cell.border = thin_border
                 cell.alignment = Alignment(vertical='top', wrap_text=True)
-
                 if header == '総合評価':
                     if row_data[header] == 'PASS':
                         cell.fill = PatternFill(start_color='E2EFDA', end_color='E2EFDA', fill_type='solid')
@@ -328,7 +390,6 @@ def export_to_excel(case_rows: list[dict], review_rows: list[dict],
                         cell.fill = PatternFill(start_color='FCE4EC', end_color='FCE4EC', fill_type='solid')
                     elif row_data[header] == 'WARN':
                         cell.fill = PatternFill(start_color='FFF3CD', end_color='FFF3CD', fill_type='solid')
-
         for col_idx in range(1, len(headers2) + 1):
             ws2.column_dimensions[get_column_letter(col_idx)].width = 25
 
@@ -336,35 +397,62 @@ def export_to_excel(case_rows: list[dict], review_rows: list[dict],
     ws3 = wb.create_sheet("アドバイスサマリー")
     if advice_rows:
         headers3 = list(advice_rows[0].keys())
+        orange_fill = PatternFill(start_color='ED7D31', end_color='ED7D31', fill_type='solid')
         for col, header in enumerate(headers3, 1):
             cell = ws3.cell(row=1, column=col, value=header)
             cell.font = header_font_white
-            cell.fill = PatternFill(start_color='ED7D31', end_color='ED7D31', fill_type='solid')
+            cell.fill = orange_fill
             cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
             cell.border = thin_border
-
         for row_idx, row_data in enumerate(advice_rows, 2):
             for col_idx, header in enumerate(headers3, 1):
                 cell = ws3.cell(row=row_idx, column=col_idx, value=row_data.get(header, ''))
                 cell.font = body_font
                 cell.border = thin_border
                 cell.alignment = Alignment(vertical='top', wrap_text=True)
-
         for col_idx in range(1, len(headers3) + 1):
             ws3.column_dimensions[get_column_letter(col_idx)].width = 25
 
+    # ===== シート4: 分析統計 =====
+    if stats:
+        ws4 = wb.create_sheet("分析統計")
+        analysis_rows = build_analysis_rows(stats)
+        if analysis_rows:
+            headers4 = list(analysis_rows[0].keys())
+            write_header(ws4, headers4)
+            write_rows(ws4, headers4, analysis_rows)
+            ws4.column_dimensions['A'].width = 16
+            ws4.column_dimensions['B'].width = 30
+            ws4.column_dimensions['C'].width = 10
+            ws4.column_dimensions['D'].width = 10
+            ws4.freeze_panes = 'A2'
+
+        # ===== シート5: ファイル分析 =====
+        ws5 = wb.create_sheet("ファイル分析")
+        format_rows = build_format_rows(stats)
+        if format_rows:
+            headers5 = list(format_rows[0].keys())
+            write_header(ws5, headers5)
+            write_rows(ws5, headers5, format_rows)
+            ws5.column_dimensions['A'].width = 16
+            ws5.column_dimensions['B'].width = 16
+            ws5.column_dimensions['C'].width = 12
+            ws5.column_dimensions['D'].width = 12
+            ws5.freeze_panes = 'A2'
+
     # ファイル保存
     wb.save(output_path)
-    print(f"[OK] Excel出力完了: {output_path}", file=sys.stderr)
+    print(f"[OK] Excel出力完了: {output_path} ({wb.sheetnames})", file=sys.stderr)
 
 
 def export_to_json_all(case_rows: list[dict], review_rows: list[dict],
-                       advice_rows: list[dict], output_dir: str):
+                       advice_rows: list[dict], output_dir: str,
+                       stats: dict | None = None):
     """統合データをJSONで出力"""
     out_path = PROJECT_ROOT / output_dir
     os.makedirs(out_path, exist_ok=True)
 
-    consolidated = {
+    consolidated: dict = {
         'exportDate': datetime.now().isoformat(),
         'totalCases': len(case_rows),
         'summary': {
@@ -376,8 +464,11 @@ def export_to_json_all(case_rows: list[dict], review_rows: list[dict],
         },
         'cases': case_rows,
         'reviews': review_rows,
-        'advice': advice_rows
+        'advice': advice_rows,
     }
+
+    if stats:
+        consolidated['analysis'] = stats
 
     json_path = out_path / 'consolidated_data.json'
     with open(json_path, 'w', encoding='utf-8') as f:
@@ -415,15 +506,24 @@ def main():
     review_rows = build_review_rows(review_data)
     advice_rows = build_advice_rows(advice_data)
 
+    # 分析統計
+    stats: dict | None = None
+    if HAS_ANALYST:
+        print("[INFO] 分析統計計算中...", file=sys.stderr)
+        try:
+            stats = compute_statistics(json_data)
+        except Exception as e:
+            print(f"[WARN] 分析統計計算失敗: {e}", file=sys.stderr)
+
     # Excel出力
     if not args.no_excel:
         output_path = PROJECT_ROOT / args.output
         os.makedirs(output_path.parent, exist_ok=True)
-        export_to_excel(case_rows, review_rows, advice_rows, str(output_path))
+        export_to_excel(case_rows, review_rows, advice_rows, str(output_path), stats)
 
     # JSON出力
     if not args.no_json:
-        export_to_json_all(case_rows, review_rows, advice_rows, args.output_json_dir)
+        export_to_json_all(case_rows, review_rows, advice_rows, args.output_json_dir, stats)
 
     print(f"\n{'='*50}", file=sys.stderr)
     print(f"[SUMMARY]", file=sys.stderr)

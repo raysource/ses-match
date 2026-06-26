@@ -15,6 +15,7 @@ OUTPUT_TEXT_DIR="output/text"
 OUTPUT_JSON_DIR="output/json"
 OUTPUT_REVIEW_DIR="output/review"
 OUTPUT_ADVICE_DIR="output/advice"
+OUTPUT_ANALYSIS_DIR="output/analysis"
 OUTPUT_EXCEL="output/excel/cases_summary.xlsx"
 API_KEY="${ANTHROPIC_API_KEY:-}"
 MODEL="claude-sonnet-4-6"
@@ -22,7 +23,9 @@ SKIP_OCR="${SKIP_OCR:-false}"
 SKIP_REVIEW="${SKIP_REVIEW:-false}"
 SKIP_ADVICE="${SKIP_ADVICE:-false}"
 SKIP_EXPORT="${SKIP_EXPORT:-false}"
+SKIP_ANALYSIS="${SKIP_ANALYSIS:-false}"
 EXTRACT_ONLY="${EXTRACT_ONLY:-false}"
+ANALYZE_IMAGES="${ANALYZE_IMAGES:-false}"
 
 # ==============================================================
 # 関数定義
@@ -51,6 +54,8 @@ print_usage() {
   --skip-review      レビュー工程をスキップ
   --skip-advice      アドバイス工程をスキップ
   --skip-export      Excel出力をスキップ
+  --skip-analysis    分析工程をスキップ
+  --analyze-images   画像の一括分析を実行
   --extract-only     抽出のみ実行（レビュー・アドバイス・出力を一括スキップ）
   --help             このヘルプを表示
 
@@ -104,6 +109,10 @@ while [ $# -gt 0 ]; do
             SKIP_ADVICE=true; shift ;;
         --skip-export)
             SKIP_EXPORT=true; shift ;;
+        --skip-analysis)
+            SKIP_ANALYSIS=true; shift ;;
+        --analyze-images)
+            ANALYZE_IMAGES=true; shift ;;
         --extract-only)
             EXTRACT_ONLY=true; shift ;;
         --help)
@@ -148,7 +157,12 @@ INPUT_FILES=$(find "$INPUT_DIR" -type f \( \
     -iname "*.tiff" -o -iname "*.bmp" -o \
     -iname "*.txt" -o -iname "*.md" -o \
     -iname "*.docx" -o -iname "*.doc" -o \
-    -iname "*.xlsx" -o -iname "*.xls" \
+    -iname "*.xlsx" -o -iname "*.xls" -o \
+    -iname "*.html" -o -iname "*.htm" -o \
+    -iname "*.csv" -o \
+    -iname "*.eml" -o -iname "*.msg" -o \
+    -iname "*.pptx" -o \
+    -iname "*.rtf" \
 \) 2>/dev/null | sort || true)
 
 if [ -z "$INPUT_FILES" ]; then
@@ -205,6 +219,9 @@ for file in $INPUT_FILES; do
             python3 scripts/ocr_helper.py -i "$file" -o "$output_txt"
             ;;
         xlsx|xls)
+            python3 scripts/ocr_helper.py -i "$file" -o "$output_txt"
+            ;;
+        html|htm|csv|eml|msg|pptx|rtf)
             python3 scripts/ocr_helper.py -i "$file" -o "$output_txt"
             ;;
         *)
@@ -294,6 +311,35 @@ else
 fi
 
 # ==============================================================
+# Step 5: クロスケース分析（スキップ可能）
+# ==============================================================
+
+if [ "$SKIP_ANALYSIS" = false ]; then
+    step "5/5 クロスケース分析"
+
+    python3 agents/analyst.py \
+        --json-dir "$OUTPUT_JSON_DIR" \
+        --output "$OUTPUT_ANALYSIS_DIR/analysis_report.json"
+
+    echo "[DONE] Step 5 完了"
+else
+    echo "[SKIP] 分析工程をスキップ"
+fi
+
+# ==============================================================
+# 画像一括分析（オプション）
+# ==============================================================
+
+if [ "$ANALYZE_IMAGES" = true ] && [ -d "$INPUT_DIR" ]; then
+    echo ""
+    echo "------------------------------------------------"
+    echo "  [OPTION] 画像一括分析"
+    echo "------------------------------------------------"
+    python3 scripts/ocr_helper.py --analyze-images "$INPUT_DIR" \
+        2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print(f'  画像: {d[\"totalImages\"]} / 成功: {d[\"successCount\"]} / エラー: {d[\"errorCount\"]}')" || true
+fi
+
+# ==============================================================
 # 完了
 # ==============================================================
 
@@ -307,10 +353,12 @@ echo "  テキスト:    $OUTPUT_TEXT_DIR/"
 echo "  JSON抽出:    $OUTPUT_JSON_DIR/"
 echo "  レビュー:    $OUTPUT_REVIEW_DIR/"
 echo "  アドバイス:  $OUTPUT_ADVICE_DIR/"
+echo "  分析:        $OUTPUT_ANALYSIS_DIR/"
 echo "  Excel:       $OUTPUT_EXCEL"
 echo ""
 echo "[INFO] 抽出ファイル数:"
 [ -d "$OUTPUT_JSON_DIR" ] && echo "  JSON: $(ls -1 $OUTPUT_JSON_DIR/*.json 2>/dev/null | wc -l)" || echo "  JSON: 0"
 [ -d "$OUTPUT_REVIEW_DIR" ] && echo "  レビュー: $(ls -1 $OUTPUT_REVIEW_DIR/*.json 2>/dev/null | wc -l)" || echo "  レビュー: 0"
 [ -d "$OUTPUT_ADVICE_DIR" ] && echo "  アドバイス: $(ls -1 $OUTPUT_ADVICE_DIR/*.json 2>/dev/null | wc -l)" || echo "  アドバイス: 0"
+[ -d "$OUTPUT_ANALYSIS_DIR" ] && echo "  分析: $(ls -1 $OUTPUT_ANALYSIS_DIR/*.json 2>/dev/null | wc -l)" || echo "  分析: 0"
 echo ""

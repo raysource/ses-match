@@ -46,6 +46,7 @@ def tool_run_pipeline(input_dir: str = "input",
                       skip_review: bool = False,
                       skip_advice: bool = False,
                       skip_export: bool = False,
+                      skip_analysis: bool = False,
                       model: str = "claude-sonnet-4-6") -> dict:
     """パイプラインを実行"""
     log(f"Running pipeline: input={input_dir}, model={model}")
@@ -62,6 +63,8 @@ def tool_run_pipeline(input_dir: str = "input",
         cmd.append("--skip-advice")
     if skip_export:
         cmd.append("--skip-export")
+    if skip_analysis:
+        cmd.append("--skip-analysis")
 
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
@@ -373,6 +376,40 @@ def tool_validate_schema(json_dir: Optional[str] = None) -> dict:
     }
 
 
+def tool_run_analysis(json_dir: Optional[str] = None,
+                       output_path: Optional[str] = None) -> dict:
+    """全案件の横断分析を実行"""
+    if not json_dir:
+        json_dir = str(PROJECT_ROOT / "output" / "json")
+    if not output_path:
+        output_path = str(PROJECT_ROOT / "output" / "analysis" / "analysis_report.json")
+
+    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+
+    cmd = ["python3", str(PROJECT_ROOT / "agents" / "analyst.py"),
+           "--json-dir", json_dir, "--output", output_path]
+
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+
+    if result.returncode != 0:
+        return {"error": f"分析失敗: {result.stderr}"}
+
+    try:
+        with open(output_path, 'r', encoding='utf-8') as f:
+            report = json.load(f)
+        return {
+            "success": True,
+            "totalCases": report.get("totalCases", 0),
+            "avgConfidence": report.get("confidenceStats", {}).get("avg", 0),
+            "remotePercentage": report.get("remoteRatio", {}).get("remotePercentage", 0),
+            "topSkills": list(report.get("topSkills", {}).keys())[:5],
+            "industryCount": len(report.get("industryDistribution", {})),
+            "outputPath": output_path,
+        }
+    except Exception as e:
+        return {"error": f"分析結果読み込み失敗: {e}"}
+
+
 # ================================================================
 # MCP ツール定義
 # ================================================================
@@ -387,6 +424,7 @@ TOOLS: dict[str, dict[str, Any]] = {
                 "skip_review": {"type": "boolean", "default": False, "description": "レビューをスキップ"},
                 "skip_advice": {"type": "boolean", "default": False, "description": "アドバイスをスキップ"},
                 "skip_export": {"type": "boolean", "default": False, "description": "エクスポートをスキップ"},
+                "skip_analysis": {"type": "boolean", "default": False, "description": "分析をスキップ"},
                 "model": {"type": "string", "default": "claude-sonnet-4-6", "description": "使用モデル"}
             }
         },
@@ -464,6 +502,17 @@ TOOLS: dict[str, dict[str, Any]] = {
             }
         },
         "handler": tool_validate_schema
+    },
+    "run_analysis": {
+        "description": "全案件の横断分析を実行（業種/職種分布、スキル統計、信頼度分析）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "json_dir": {"type": "string", "description": "抽出JSONディレクトリ（省略可）"},
+                "output_path": {"type": "string", "description": "出力JSONパス（省略可）"}
+            }
+        },
+        "handler": tool_run_analysis
     }
 }
 

@@ -27,3 +27,9 @@ pyyaml>=6.0.0            # YAML設定ファイル
 # === ユーティリティ ===
 tqdm>=4.66.0             # プログレスバー
 colorama>=0.4.6          # カラー出力
+
+# === 新フォーマット対応 ===
+lxml>=5.0.0              # HTML解析
+python-pptx>=1.0.0       # PowerPoint (.pptx)
+striprtf>=0.0.24         # RTF (.rtf)
+extract-msg>=0.50.0      # Outlook .msg
