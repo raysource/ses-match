@@ -89,21 +89,20 @@ def extract_with_claude(text: str, api_key: Optional[str] = None, model: str = "
     try:
         response = client.messages.create(
             model=model,
-            max_tokens=8192,
+            max_tokens=32768,
             temperature=0.1,
             system=system_prompt,
-            messages=[{"role": "user", "content": user_message}]
+            messages=[{"role": "user", "content": user_message}],
+            stream=True
         )
 
-        # レスポンスからJSONを抽出
-        # DeepSeek等の思考ブロック(ThinkingBlock)がある場合はスキップしてTextBlockを探す
         content = ""
-        for block in response.content:
-            if hasattr(block, 'text'):
-                content = block.text
-                break
+        for chunk in response:
+            if hasattr(chunk, 'delta') and hasattr(chunk.delta, 'text') and chunk.delta.text:
+                content += chunk.delta.text
+
         if not content:
-            return None, "[ERROR] レスポンスにテキストブロックが見つかりません"
+            return None, "[ERROR] レスポンスにテキストが見つかりません"
 
         # JSONブロックを抽出（```json ... ``` で囲まれている場合）
         if '```json' in content:
@@ -158,7 +157,7 @@ _case_id_counter = 0
 
 def extract_case(file_path: str, output_path: Optional[str] = None, api_key: Optional[str] = None,
                  model: str = "claude-sonnet-4-6") -> dict:
-    """案件抽出のメイン処理"""
+    """案件抽出のメイン処理（マルチケース対応）"""
     # テキスト読み込み
     with open(file_path, 'r', encoding='utf-8') as f:
         text = f.read()
@@ -175,36 +174,53 @@ def extract_case(file_path: str, output_path: Optional[str] = None, api_key: Opt
         print(raw_response, file=sys.stderr)
         return {"error": raw_response}
 
-    # caseId設定 - 常に自動生成で一意性を確保（バッチ処理対応）
-    result['caseId'] = generate_case_id()
+    # マルチケース対応: result に "cases" キーがあれば複数案件として処理
+    cases_list = result.get('cases') if isinstance(result, dict) and isinstance(result.get('cases'), list) else [result]
 
-    # メタデータ付与
-    result['processingMetadata'] = {
-        'extractedAt': datetime.now().isoformat(),
-        'modelUsed': model,
-        'originalFileType': os.path.splitext(file_path)[1],
-        'originalFileName': os.path.basename(file_path),
-        'ocrRequired': False,
-        'processingTimeMs': processing_time
-    }
+    # 各ケースに caseId, processingMetadata を付与して保存
+    saved_cases = []
+    base_output_path = output_path
 
-    # スキーマ検証
-    validation_errors = validate_against_schema(result)
-    if validation_errors:
-        print(f"[WARN] スキーマ検証で {len(validation_errors)} 件の警告:", file=sys.stderr)
-        for err in validation_errors:
-            print(f"  - {err}", file=sys.stderr)
+    for idx, case in enumerate(cases_list):
+        case['caseId'] = generate_case_id()
+        case['processingMetadata'] = {
+            'extractedAt': datetime.now().isoformat(),
+            'modelUsed': model,
+            'originalFileType': os.path.splitext(file_path)[1],
+            'originalFileName': os.path.basename(file_path),
+            'ocrRequired': False,
+            'processingTimeMs': processing_time,
+            'caseIndex': idx if len(cases_list) > 1 else None,
+            'totalCases': len(cases_list) if len(cases_list) > 1 else None,
+        }
 
-    # 出力
-    if output_path:
-        os.makedirs(os.path.dirname(output_path) or '.', exist_ok=True)
-        with open(output_path, 'w', encoding='utf-8') as f:
-            json.dump(result, f, ensure_ascii=False, indent=2)
-        print(f"[OK] JSON保存: {output_path}", file=sys.stderr)
-    else:
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        # スキーマ検証
+        validation_errors = validate_against_schema(case)
+        if validation_errors:
+            print(f"[WARN] スキーマ検証で {len(validation_errors)} 件の警告:", file=sys.stderr)
+            for err in validation_errors:
+                print(f"  - {err}", file=sys.stderr)
 
-    return result
+        # 出力
+        if base_output_path:
+            if len(cases_list) > 1:
+                # マルチケース: ファイル名に連番を付加
+                p = Path(base_output_path)
+                case_output = str(p.parent / f"{p.stem}_{idx+1:02d}{p.suffix}")
+            else:
+                case_output = base_output_path
+
+            os.makedirs(os.path.dirname(case_output) or '.', exist_ok=True)
+            with open(case_output, 'w', encoding='utf-8') as f:
+                json.dump(case, f, ensure_ascii=False, indent=2)
+            print(f"[OK] JSON保存: {case_output}", file=sys.stderr)
+
+        saved_cases.append(case)
+
+    if len(cases_list) > 1:
+        print(f"[INFO] マルチケース: {len(cases_list)} 件の案件を抽出しました", file=sys.stderr)
+
+    return saved_cases[0] if len(saved_cases) == 1 else {"cases": saved_cases}
 
 
 def extract_batch(input_dir: str, output_dir: str, api_key: Optional[str] = None,
@@ -250,7 +266,10 @@ def extract_batch(input_dir: str, output_dir: str, api_key: Optional[str] = None
         )
 
         if 'error' not in result:
-            results.append(result)
+            if 'cases' in result:
+                results.extend(result['cases'])
+            else:
+                results.append(result)
 
     print(f"\n{'='*60}", file=sys.stderr)
     print(f"[SUMMARY] 処理完了: {len(results)}/{len(files)} ファイル", file=sys.stderr)

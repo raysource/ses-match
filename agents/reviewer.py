@@ -66,15 +66,14 @@ def review_with_claude(extracted_json: dict, original_text: str, api_key: Option
             max_tokens=4096,
             temperature=0.2,
             system=system_prompt,
-            messages=[{"role": "user", "content": user_message}]
+            messages=[{"role": "user", "content": user_message}],
+            stream=True
         )
 
-        # DeepSeek等の思考ブロック(ThinkingBlock)がある場合はスキップしてTextBlockを探す
         content = ""
-        for block in response.content:
-            if hasattr(block, 'text'):
-                content = block.text
-                break
+        for chunk in response:
+            if hasattr(chunk, 'delta') and hasattr(chunk.delta, 'text') and chunk.delta.text:
+                content += chunk.delta.text
         if not content:
             return {"caseId": extracted_json.get('caseId', 'unknown'),
                     "reviewResult": "ERROR",
@@ -151,9 +150,13 @@ def review_batch(input_dir: str, original_dir: str, output_dir: str,
 
     results = []
     for jf in json_files:
-        # 対応する元テキストを検索
+        # マルチケース対応: 元テキストのファイル名から _NN サフィックスを除去
         stem = jf.stem
-        orig_txt = orig_path / f"{stem}.txt"
+        import re
+        base_stem = re.sub(r'_\d{2}$', '', stem)
+        orig_txt = orig_path / f"{base_stem}.txt"
+        if not orig_txt.exists():
+            orig_txt = orig_path / f"{stem}.txt"
         if not orig_txt.exists():
             print(f"[SKIP] 元テキストが見つかりません: {orig_txt}", file=sys.stderr)
             continue

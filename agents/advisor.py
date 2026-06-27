@@ -85,15 +85,14 @@ def advise_with_claude(extracted_json: dict, original_text: str, api_key: Option
             max_tokens=4096,
             temperature=0.3,
             system=system_prompt,
-            messages=[{"role": "user", "content": user_message}]
+            messages=[{"role": "user", "content": user_message}],
+            stream=True
         )
 
-        # DeepSeek等の思考ブロック(ThinkingBlock)がある場合はスキップしてTextBlockを探す
         content = ""
-        for block in response.content:
-            if hasattr(block, 'text'):
-                content = block.text
-                break
+        for chunk in response:
+            if hasattr(chunk, 'delta') and hasattr(chunk.delta, 'text') and chunk.delta.text:
+                content += chunk.delta.text
         if not content:
             return {"caseId": extracted_json.get('caseId', 'unknown'),
                     "error": "レスポンスにテキストブロックが見つかりません"}, ""
@@ -153,7 +152,12 @@ def advise_batch(input_dir: str, text_dir: str, output_dir: str,
     json_files = sorted(in_path.glob('*.json'))
     for jf in json_files:
         stem = jf.stem
-        original = txt_path / f"{stem}.txt"
+        # マルチケース対応: 元テキストのファイル名から _NN サフィックスを除去
+        import re
+        base_stem = re.sub(r'_\d{2}$', '', stem)
+        original = txt_path / f"{base_stem}.txt"
+        if not original.exists():
+            original = txt_path / f"{stem}.txt"
         if not original.exists():
             continue
 
