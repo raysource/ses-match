@@ -27,7 +27,7 @@
       "Write",
       "Edit",
       "Agent",
-      "Workflow",
+      "Workflow", 
       "WebSearch",
       "WebFetch"
     ],
@@ -151,7 +151,7 @@
     }
   },
 
-  "notifications": {
+    "notifications": {
     "pipelineComplete": true,
     "extractionErrors": true,
     "reviewWarnings": true

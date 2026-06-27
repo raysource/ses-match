@@ -19,11 +19,11 @@
       "description": "案件ID（自動採番: YYYYMMDD-XXX 形式）"
     },
     "title": {
-      "type": "string",
+      "type": ["string", "null"],
       "description": "案件名/タイトル"
     },
     "companyName": {
-      "type": "string",
+      "type": ["string", "null"],
       "description": "企業名/発注元"
     },
     "industry": {

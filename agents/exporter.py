@@ -136,6 +136,27 @@ def build_case_rows(json_data: list[dict], review_data: list[dict], advice_data:
         source_type = meta.get('originalFileType', '')
         extracted_at = meta.get('extractedAt', '')[:10] if meta.get('extractedAt') else ''
 
+        # null安全な入れ子アクセス
+        def _get_nested(obj, *keys):
+            for k in keys:
+                if obj is None or not isinstance(obj, dict):
+                    return ''
+                obj = obj.get(k)
+            return obj or ''
+
+        def _get_list(obj, key, join_str='; '):
+            if obj is None:
+                return ''
+            items = obj.get(key, [])
+            if not items:
+                return ''
+            return join_str.join(items)
+
+        working_hours = case.get('workingHours') or {}
+        wh_start = working_hours.get('startTime', '') if working_hours else ''
+        wh_end = working_hours.get('endTime', '') if working_hours else ''
+        working_hours_str = f"{wh_start}-{wh_end}" if wh_start or wh_end else ''
+
         row = {
             '案件ID': cid,
             'ファイル名(元)': source_file,
@@ -150,16 +171,16 @@ def build_case_rows(json_data: list[dict], review_data: list[dict], advice_data:
             'リモート': remote_str,
             '必要スキル': req_skills,
             '歓迎スキル': pref_skills,
-            '募集人数': str(case.get('headcount', {}).get('min', '')) if case.get('headcount') else '',
+            '募集人数': _get_nested(case.get('headcount'), 'min'),
             '業務内容': case.get('jobDescription', ''),
-            '勤務時間': str(case.get('workingHours', {}).get('startTime', '')) + '-' +
-                       str(case.get('workingHours', {}).get('endTime', '')),
-            '契約期間': case.get('contractPeriod', {}).get('notes', ''),
-            '応募資格': '; '.join(case.get('qualifications', {}).get('required', [])) if case.get('qualifications') else '',
-            '待遇福利厚生': '; '.join(case.get('benefits', {}).get('other', [])) if case.get('benefits') else '',
+            '勤務時間': working_hours_str,
+            '契約期間': _get_nested(case.get('contractPeriod'), 'notes'),
+            '応募資格': _get_list(case.get('qualifications'), 'required'),
+            '待遇福利厚生': _get_list(case.get('benefits'), 'other'),
             '抽出信頼度': case.get('confidence', ''),
             'レビュー評価': review.get('reviewResult', '未レビュー'),
             '備考': case.get('notes', ''),
+            '元テキスト': case.get('originalText', ''),
         }
         rows.append(row)
 
@@ -365,7 +386,7 @@ def export_to_excel(case_rows: list[dict], review_rows: list[dict],
             '案件名': 35, '企業名': 25, '業種': 15, '職種カテゴリ': 15,
             '勤務地': 25, '給与': 20, 'リモート': 12, '必要スキル': 35, '歓迎スキル': 30,
             '募集人数': 10, '業務内容': 50, '勤務時間': 15, '契約期間': 15,
-            '応募資格': 30, '待遇福利厚生': 25, '抽出信頼度': 12, 'レビュー評価': 12, '備考': 30
+            '応募資格': 30, '待遇福利厚生': 25, '抽出信頼度': 12, 'レビュー評価': 12, '備考': 30, '元テキスト': 60
         }
         for col_idx, header in enumerate(headers, 1):
             ws1.column_dimensions[get_column_letter(col_idx)].width = col_widths.get(header, 15)

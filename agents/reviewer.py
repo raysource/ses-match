@@ -18,11 +18,7 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-try:
-    from anthropic import Anthropic
-    HAS_ANTHROPIC = True
-except ImportError:
-    HAS_ANTHROPIC = False
+from llm_client import call_llm, extract_json_from_response, HAS_LLM, get_default_model
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -37,10 +33,13 @@ def load_prompt(prompt_path: str) -> str:
 
 
 def review_with_claude(extracted_json: dict, original_text: str, api_key: Optional[str] = None,
-                       model: str = "claude-sonnet-4-6") -> tuple[dict, str]:
-    """Claude APIで抽出結果をレビュー"""
-    if not HAS_ANTHROPIC:
-        return None, "[ERROR] anthropic パッケージがインストールされていません。"  # type: ignore[return-value]
+                       model: Optional[str] = None) -> tuple[dict, str]:
+    """LLM APIで抽出結果をレビュー（DeepSeek / Claude 両対応）"""
+    if not HAS_LLM:
+        return None, "[ERROR] LLMクライアントが利用できません。\npip install anthropic または pip install openai"  # type: ignore[return-value]
+
+    if model is None:
+        model = get_default_model()
 
     base_prompt = load_prompt('prompts/review_prompt.md')
 
@@ -58,51 +57,31 @@ def review_with_claude(extracted_json: dict, original_text: str, api_key: Option
 
 上記の元ドキュメントと抽出JSONを比較し、JSON形式でレビュー結果を出力してください。"""
 
-    client = Anthropic(api_key=api_key)
+    content, error = call_llm(
+        system_prompt=system_prompt,
+        user_message=user_message,
+        model=model,
+        api_key=api_key,
+        max_tokens=4096,
+        temperature=0.2,
+    )
 
-    try:
-        response = client.messages.create(
-            model=model,
-            max_tokens=4096,
-            temperature=0.2,
-            system=system_prompt,
-            messages=[{"role": "user", "content": user_message}],
-            stream=True
-        )
+    if error:
+        return {"caseId": extracted_json.get('caseId', 'unknown'),
+                "reviewResult": "ERROR",
+                "error": error}, ""
 
-        content = ""
-        for chunk in response:
-            if hasattr(chunk, 'delta') and hasattr(chunk.delta, 'text') and chunk.delta.text:
-                content += chunk.delta.text
-        if not content:
-            return {"caseId": extracted_json.get('caseId', 'unknown'),
-                    "reviewResult": "ERROR",
-                    "error": "レスポンスにテキストブロックが見つかりません"}, ""
-
-        # JSONブロック抽出
-        if '```json' in content:
-            json_str = content.split('```json')[1].split('```')[0].strip()
-        elif '```' in content:
-            json_str = content.split('```')[1].split('```')[0].strip()
-        else:
-            json_str = content.strip()
-
-        result = json.loads(json_str)
-        return result, content
-
-    except json.JSONDecodeError as e:
+    # JSONブロック抽出
+    result = extract_json_from_response(content)
+    if result is None:
         return {
             "caseId": extracted_json.get('caseId', 'unknown'),
             "reviewResult": "ERROR",
-            "error": f"JSONパース失敗: {e}",
+            "error": f"JSONパース失敗",
             "rawResponse": content
         }, content
-    except Exception as e:
-        return {
-            "caseId": extracted_json.get('caseId', 'unknown'),
-            "reviewResult": "ERROR",
-            "error": f"API呼び出し失敗: {e}"
-        }, str(e)
+
+    return result, content
 
 
 def review_case(input_json_path: str, original_text_path: str, output_path: Optional[str] = None,
@@ -195,11 +174,13 @@ def main():
     parser.add_argument('--input-dir', help='抽出JSONディレクトリ（一括）')
     parser.add_argument('--original-dir', help='元テキストディレクトリ（一括）')
     parser.add_argument('--output-dir', default='output/review', help='レビュー出力ディレクトリ')
-    parser.add_argument('--api-key', help='Anthropic APIキー')
-    parser.add_argument('--model', default='claude-sonnet-4-6', help='使用モデル')
+    default_model = get_default_model()
+    parser.add_argument('--api-key', help='APIキー（環境変数 ANTHROPIC_API_KEY / OPENAI_API_KEY も可）')
+    parser.add_argument('--model', default=default_model,
+                       help=f'使用モデル（デフォルト: {default_model}）')
     args = parser.parse_args()
 
-    api_key = args.api_key or os.environ.get('ANTHROPIC_API_KEY')
+    api_key = args.api_key or os.environ.get('ANTHROPIC_API_KEY') or os.environ.get('OPENAI_API_KEY') or os.environ.get('DEEPSEEK_API_KEY')
     if not api_key:
         print("[ERROR] APIキーが必要です", file=sys.stderr)
         sys.exit(1)

@@ -53,8 +53,8 @@ def tool_run_pipeline(input_dir: str = "input",
     script = PROJECT_ROOT / "scripts" / "run_pipeline.sh"
 
     env = os.environ.copy()
-    if "ANTHROPIC_API_KEY" not in env:
-        return {"error": "ANTHROPIC_API_KEY が設定されていません"}
+    if not (env.get("ANTHROPIC_API_KEY") or env.get("OPENAI_API_KEY") or env.get("DEEPSEEK_API_KEY")):
+        return {"error": "APIキーが設定されていません (ANTHROPIC_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY)"}
 
     cmd = ["bash", str(script), input_dir, "--model", model]
     if skip_review:
@@ -591,9 +591,11 @@ def main():
     log(f"Project root: {PROJECT_ROOT}")
 
     # 環境変数チェック
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
-    if not api_key or api_key == "sk-...":
-        log("WARNING: ANTHROPIC_API_KEY が設定されていません")
+    api_key = (os.environ.get("ANTHROPIC_API_KEY") or
+               os.environ.get("OPENAI_API_KEY") or
+               os.environ.get("DEEPSEEK_API_KEY") or "")
+    if not api_key:
+        log("WARNING: APIキーが設定されていません (ANTHROPIC_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY)")
 
     # stdio で MCP プロトコルをハンドル
     for line in sys.stdin:

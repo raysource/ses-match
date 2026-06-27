@@ -17,6 +17,7 @@ pdf2image>=1.16.0        # PDF→画像変換
 
 # === Claude API ===
 anthropic>=0.30.0        # Anthropic Claude SDK
+openai>=1.0.0            # OpenAI互換API (DeepSeek等)
 
 # === データ処理 ===
 pandas>=2.0.0            # データフレーム操作

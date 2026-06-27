@@ -21,11 +21,7 @@ from typing import Any, Optional
 # プロジェクトルートをパスに追加
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-try:
-    from anthropic import Anthropic
-    HAS_ANTHROPIC = True
-except ImportError:
-    HAS_ANTHROPIC = False
+from llm_client import call_llm, extract_json_from_response, HAS_LLM, get_default_model
 
 try:
     from jsonschema import validate, ValidationError  # type: ignore[import-untyped]
@@ -60,15 +56,18 @@ def load_case_schema() -> dict:
     return load_schema('schemas/case_schema.json')
 
 
-def extract_with_claude(text: str, api_key: Optional[str] = None, model: str = "claude-sonnet-4-6") -> tuple[Optional[dict], str]:
-    """Claude APIで案件情報を抽出する"""
-    if not HAS_ANTHROPIC:
-        return None, "[ERROR] anthropic パッケージがインストールされていません。\npip install anthropic"
+def extract_with_claude(text: str, api_key: Optional[str] = None, model: Optional[str] = None) -> tuple[Optional[dict], str]:
+    """LLM APIで案件情報を抽出する（DeepSeek / Claude 両対応）"""
+    if not HAS_LLM:
+        return None, "[ERROR] LLMクライアントが利用できません。\npip install anthropic または pip install openai"
+
+    if model is None:
+        model = get_default_model()
 
     base_prompt = load_prompt('prompts/extract_prompt.md')
     schema = load_case_schema()
 
-    # Claudeへのプロンプトを構築
+    # プロンプトを構築
     system_prompt = f"""あなたは案件情報抽出スペシャリストです。以下の指示に従って、案件文書から構造化データを抽出してください。
 
 {base_prompt}
@@ -84,41 +83,24 @@ def extract_with_claude(text: str, api_key: Optional[str] = None, model: str = "
 
 スキーマに従ったJSONのみを出力してください。"""
 
-    client = Anthropic(api_key=api_key)
+    content, error = call_llm(
+        system_prompt=system_prompt,
+        user_message=user_message,
+        model=model,
+        api_key=api_key,
+        max_tokens=32768,
+        temperature=0.1,
+    )
 
-    try:
-        response = client.messages.create(
-            model=model,
-            max_tokens=32768,
-            temperature=0.1,
-            system=system_prompt,
-            messages=[{"role": "user", "content": user_message}],
-            stream=True
-        )
+    if error:
+        return None, error
 
-        content = ""
-        for chunk in response:
-            if hasattr(chunk, 'delta') and hasattr(chunk.delta, 'text') and chunk.delta.text:
-                content += chunk.delta.text
+    # JSONブロックを抽出
+    result = extract_json_from_response(content)
+    if result is None:
+        return None, f"[ERROR] JSONパース失敗\n\n生レスポンス:\n{content}"
 
-        if not content:
-            return None, "[ERROR] レスポンスにテキストが見つかりません"
-
-        # JSONブロックを抽出（```json ... ``` で囲まれている場合）
-        if '```json' in content:
-            json_str = content.split('```json')[1].split('```')[0].strip()
-        elif '```' in content:
-            json_str = content.split('```')[1].split('```')[0].strip()
-        else:
-            json_str = content.strip()
-
-        result = json.loads(json_str)
-        return result, content
-
-    except json.JSONDecodeError as e:
-        return None, f"[ERROR] JSONパース失敗: {e}\n\n生レスポンス:\n{content}"
-    except Exception as e:
-        return None, f"[ERROR] API呼び出し失敗: {e}"
+    return result, content
 
 
 def validate_against_schema(data: dict) -> list[str]:
@@ -177,12 +159,21 @@ def extract_case(file_path: str, output_path: Optional[str] = None, api_key: Opt
     # マルチケース対応: result に "cases" キーがあれば複数案件として処理
     cases_list = result.get('cases') if isinstance(result, dict) and isinstance(result.get('cases'), list) else [result]
 
-    # 各ケースに caseId, processingMetadata を付与して保存
+    # 元テキスト読み込み
+    original_text = ""
+    try:
+        with open(file_path, 'r', encoding='utf-8') as f:
+            original_text = f.read()
+    except Exception:
+        pass
+
+    # 各ケースに caseId, originalText, processingMetadata を付与して保存
     saved_cases = []
     base_output_path = output_path
 
     for idx, case in enumerate(cases_list):
         case['caseId'] = generate_case_id()
+        case['originalText'] = original_text
         case['processingMetadata'] = {
             'extractedAt': datetime.now().isoformat(),
             'modelUsed': model,
@@ -283,14 +274,15 @@ def main():
     parser.add_argument('--input-dir', help='入力テキストディレクトリ（一括処理）')
     parser.add_argument('--output', '-o', help='出力JSONファイル')
     parser.add_argument('--output-dir', help='出力JSONディレクトリ（一括処理）')
-    parser.add_argument('--api-key', help='Anthropic APIキー（環境変数 ANTHROPIC_API_KEY も可）')
-    parser.add_argument('--model', default='claude-sonnet-4-6',
-                       help='使用モデル（デフォルト: claude-sonnet-4-6）')
+    default_model = get_default_model()
+    parser.add_argument('--api-key', help='APIキー（環境変数 ANTHROPIC_API_KEY / OPENAI_API_KEY も可）')
+    parser.add_argument('--model', default=default_model,
+                       help=f'使用モデル（デフォルト: {default_model}）')
     args = parser.parse_args()
 
-    api_key = args.api_key or os.environ.get('ANTHROPIC_API_KEY')
+    api_key = args.api_key or os.environ.get('ANTHROPIC_API_KEY') or os.environ.get('OPENAI_API_KEY') or os.environ.get('DEEPSEEK_API_KEY')
     if not api_key:
-        print("[ERROR] Anthropic APIキーが必要です。--api-key または環境変数 ANTHROPIC_API_KEY を設定してください。", file=sys.stderr)
+        print("[ERROR] APIキーが必要です。--api-key または環境変数 ANTHROPIC_API_KEY / OPENAI_API_KEY を設定してください。", file=sys.stderr)
         sys.exit(1)
 
     if args.input_dir:
